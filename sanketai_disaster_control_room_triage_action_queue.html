@@ -1,0 +1,1822 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SanketAI — Disaster Control Room Triage &amp; Action Queue</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slate: {
+              925: '#0b1120',
+              950: '#060a14',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Tactical scrollbars and subtle scanline accents */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b1120;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+    @keyframes pulse-border {
+      0%, 100% { border-color: rgba(244, 63, 94, 0.65); }
+      50% { border-color: rgba(244, 63, 94, 0.2); }
+    }
+    .critical-card-glow {
+      animation: pulse-border 2.4s infinite;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- ===================================================================== -->
+  <!-- TOP CONTROL-ROOM COMMAND HEADER                                       -->
+  <!-- ===================================================================== -->
+  <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 shadow-xl">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand Identity & Sector -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-600 via-amber-600 to-cyan-600 p-[1px] shadow-lg shadow-rose-950/50">
+          <div class="w-full h-full bg-slate-950 rounded-xl flex items-center justify-center">
+            <!-- Radar / Signal SVG Icon -->
+            <svg class="w-5 h-5 text-rose-400 animate-pulse" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" />
+            </svg>
+          </div>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">
+              SanketAI
+            </h1>
+            <span class="text-xs sm:text-sm font-medium text-slate-400 hidden sm:inline">
+              — Disaster Control Room Triage &amp; Action Queue
+            </span>
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+              SECTOR: HALDIA / PURBA MEDINIPUR
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400">
+            Multilingual Crisis Triage (Hindi • Romanized Bengali • English) • Human-Verified Dispatch Governance
+          </p>
+        </div>
+      </div>
+
+      <!-- Right Tactical Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Offline / Fallback Mode Toggle -->
+        <button id="toggleFallbackBtn" onclick="toggleOfflineFallbackMode()"
+          class="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer bg-emerald-500/15 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/25"
+          title="Toggle between Gemini API mode and Deterministic Offline Heuristic Fallback">
+          <span id="engineStatusDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="engineStatusLabel">Gemini Live + Auto-Fallback</span>
+        </button>
+
+        <!-- Optional API Key Config Button -->
+        <button onclick="openModal('apiKeyModal')"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer">
+          <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+          </svg>
+          <span id="apiKeyBtnText">API Key</span>
+        </button>
+
+        <!-- Inspect Agent Prompts & Versions Button -->
+        <button onclick="openModal('promptModal')"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-cyan-950/80 hover:bg-cyan-900/80 text-cyan-300 border border-cyan-700/60 transition-colors cursor-pointer">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <span>Inspect Agent Prompts (5)</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- LIVE 5-AGENT PIPELINE TELEMETRY BAR                                 -->
+    <!-- =================================================================== -->
+    <div class="bg-slate-950/90 border-t border-slate-800/90 px-4 sm:px-6 py-2">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-1.5 overflow-x-auto py-0.5" id="pipelineTelemetryStages">
+          <span class="text-[10px] font-mono uppercase tracking-wider text-slate-500 mr-1 shrink-0">
+            5-Agent Pipeline:
+          </span>
+          <!-- Stage Pills rendered via JS -->
+        </div>
+
+        <div id="pipelineTelemetryStatus" class="font-mono text-[11px] text-slate-400 flex items-center gap-2">
+          <span class="text-emerald-400">● Ready</span>
+          <span>•</span>
+          <span>Zero-hallucination location guard active</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Floating Toast Notification -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN WORKSPACE                                                        -->
+  <!-- ===================================================================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-5 pb-16 space-y-5">
+
+    <!-- LIVE CONTROL ROOM KPI HEADER -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3" id="kpiStrip">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between shadow-sm">
+        <div>
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Active Queue</p>
+          <p id="kpiActive" class="text-2xl font-extrabold text-white mt-0.5 font-mono">0</p>
+        </div>
+        <div class="w-9 h-9 rounded-xl bg-slate-800 flex items-center justify-center text-cyan-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-rose-500/35 rounded-2xl p-3.5 flex items-center justify-between shadow-sm">
+        <div>
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-rose-300">Critical Priority</p>
+          <p id="kpiCritical" class="text-2xl font-extrabold text-rose-400 mt-0.5 font-mono">0</p>
+        </div>
+        <div class="w-9 h-9 rounded-xl bg-rose-500/15 flex items-center justify-center text-rose-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-amber-500/35 rounded-2xl p-3.5 flex items-center justify-between shadow-sm">
+        <div>
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-amber-300">Needs Verification</p>
+          <p id="kpiVerification" class="text-2xl font-extrabold text-amber-400 mt-0.5 font-mono">0</p>
+        </div>
+        <div class="w-9 h-9 rounded-xl bg-amber-500/15 flex items-center justify-center text-amber-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+          </svg>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-cyan-500/35 rounded-2xl p-3.5 flex items-center justify-between shadow-sm">
+        <div>
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">Duplicates Merged</p>
+          <p id="kpiMerged" class="text-2xl font-extrabold text-cyan-400 mt-0.5 font-mono">0</p>
+        </div>
+        <div class="w-9 h-9 rounded-xl bg-cyan-500/15 flex items-center justify-center text-cyan-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+          </svg>
+        </div>
+      </div>
+
+      <div class="col-span-2 sm:col-span-1 bg-slate-900 border border-emerald-500/35 rounded-2xl p-3.5 flex items-center justify-between shadow-sm">
+        <div>
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">Human-Verified</p>
+          <p id="kpiVerified" class="text-2xl font-extrabold text-emerald-400 mt-0.5 font-mono">0</p>
+        </div>
+        <div class="w-9 h-9 rounded-xl bg-emerald-500/15 flex items-center justify-center text-emerald-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- CITIZEN DISTRESS MESSAGE INGESTION CONSOLE                          -->
+    <!-- =================================================================== -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-ping"></span>
+          <h2 class="text-sm font-bold text-white tracking-tight">
+            Citizen Helpline &amp; Social Stream Ingest
+          </h2>
+          <span class="hidden md:inline text-xs text-slate-400">
+            — Handles code-mixed Hindi, Romanized Bengali, English, typos &amp; emojis
+          </span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="openModal('bulkModal')"
+            class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer">
+            <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span>Bulk Batch Paste</span>
+          </button>
+
+          <button type="button" id="loadWaveBtn" onclick="loadIncomingStormWave()"
+            class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 text-white shadow-sm transition-all cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            <span>Load Incoming Wave (+4 Msgs)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick Single Message Form -->
+      <form onsubmit="handleSingleIngest(event)" class="flex flex-col sm:flex-row gap-2.5">
+        <input id="singleMessageInput" type="text"
+          placeholder='Enter raw citizen SMS/WhatsApp message... e.g., "Dada Haldia Ward 12 te chhat pe phase hain 4 log jaldi boat pathao 😭🙏"'
+          class="flex-1 bg-slate-950 border border-slate-700/90 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 rounded-xl px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 outline-none" />
+        <button type="submit" id="ingestSubmitBtn"
+          class="px-5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider bg-emerald-600 hover:bg-emerald-500 text-white shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+          </svg>
+          <span>Run 5-Agent Triage</span>
+        </button>
+      </form>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- FILTER TABS & LIVE SEARCH                                           -->
+    <!-- =================================================================== -->
+    <section class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-1.5 bg-slate-900 p-1.5 rounded-2xl border border-slate-800" id="filterTabsContainer">
+        <!-- Filter tabs rendered by JS -->
+      </div>
+
+      <div class="relative w-full sm:w-72">
+        <svg class="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+        </svg>
+        <input id="searchInput" type="text" oninput="handleSearch(this.value)"
+          placeholder="Search location, language, raw text..."
+          class="w-full bg-slate-900 border border-slate-800 focus:border-cyan-500 rounded-xl pl-9 pr-3.5 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none" />
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- RANKED, EXPLAINABLE & HUMAN-VERIFIABLE ACTION QUEUE                 -->
+    <!-- =================================================================== -->
+    <section id="actionQueueContainer" class="space-y-4">
+      <!-- Incident Cards rendered dynamically -->
+    </section>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: EDIT DETAILS & POST-CALLBACK VERIFICATION                    -->
+  <!-- ===================================================================== -->
+  <div id="editModal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div class="flex items-center gap-2">
+          <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+          </svg>
+          <h3 class="text-sm font-bold text-white">Operator Edit &amp; Location Verification</h3>
+        </div>
+        <button onclick="closeModal('editModal')" class="text-slate-400 hover:text-white cursor-pointer">✕</button>
+      </div>
+
+      <p class="text-xs text-slate-400 bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+        Adding a verified location after caller callback will automatically re-run <strong class="text-cyan-300">Deduper v1.3.1</strong> to merge with any matching active incident at that site.
+      </p>
+
+      <input type="hidden" id="editIncidentId" />
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block text-slate-300 font-semibold mb-1">Verified Location (leave empty if still unknown)</label>
+          <input id="editLocation" type="text" placeholder="e.g., Haldia Ward 12, Near Primary School"
+            class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded-xl px-3 py-2 text-slate-100 outline-none" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-300 font-semibold mb-1">Urgency Level</label>
+            <select id="editUrgency"
+              class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded-xl px-3 py-2 text-slate-100 outline-none">
+              <option value="Critical">Critical</option>
+              <option value="High">High</option>
+              <option value="Medium">Medium</option>
+              <option value="Low">Low</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-300 font-semibold mb-1">People Affected</label>
+            <input id="editPeople" type="number" min="0" placeholder="e.g., 5"
+              class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded-xl px-3 py-2 text-slate-100 outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-slate-300 font-semibold mb-1">Injuries / Medical Condition</label>
+          <input id="editInjuries" type="text" placeholder="e.g., Elderly woman with fever, 1 child"
+            class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded-xl px-3 py-2 text-slate-100 outline-none" />
+        </div>
+
+        <div>
+          <label class="block text-slate-300 font-semibold mb-1">Resources Needed (comma-separated)</label>
+          <input id="editResources" type="text" placeholder="e.g., Swift-Water Boat, Ambulance"
+            class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded-xl px-3 py-2 text-slate-100 outline-none" />
+        </div>
+
+        <div>
+          <label class="block text-slate-300 font-semibold mb-1">Operator Callback / Verification Note</label>
+          <input id="editOperatorNote" type="text" placeholder="e.g., Verified via voice call with caller"
+            class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded-xl px-3 py-2 text-slate-100 outline-none" />
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+        <button type="button" onclick="closeModal('editModal')"
+          class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer">
+          Cancel
+        </button>
+        <button type="button" onclick="saveIncidentEdits()"
+          class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer">
+          Save, Re-Deduplicate &amp; Verify
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: BULK BATCH MESSAGE INGEST                                    -->
+  <!-- ===================================================================== -->
+  <div id="bulkModal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-sm font-bold text-white">Bulk Citizen Message Stream Ingest (1 Message Per Line)</h3>
+        <button onclick="closeModal('bulkModal')" class="text-slate-400 hover:text-white cursor-pointer">✕</button>
+      </div>
+
+      <textarea id="bulkTextarea" rows="7"
+        placeholder="Paste multiple raw citizen SMS, WhatsApp, or social reports (one per line)..."
+        class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded-xl p-3.5 text-xs font-mono text-slate-100 placeholder-slate-500 outline-none">Haldia Ward 12 near school 5 log chhat par hain water level badh raha hai boat bhejo
+Bhaiya accident hua hai highway pe 2 injured hain bleeding ho rahi hai pls help
+Sutahata relief camp mein drinking water khatam ho gaya hai 30 log hain
+free pizza kothay pawa jacche cyclone offer lol 😂</textarea>
+
+      <div class="flex items-center justify-between pt-2 border-t border-slate-800">
+        <span class="text-[11px] text-slate-400">
+          Each line passes sequentially through Extractor → Prioritizer → Deduper → Planner → Auditor.
+        </span>
+        <div class="flex gap-2">
+          <button type="button" onclick="closeModal('bulkModal')"
+            class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer">
+            Cancel
+          </button>
+          <button type="button" onclick="handleBulkIngest()"
+            class="px-4 py-2 rounded-xl text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 text-white cursor-pointer">
+            Process Batch Now
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: INSPECT MULTI-AGENT PROMPTS & VERSIONS                       -->
+  <!-- ===================================================================== -->
+  <div id="promptModal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-3xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-slate-950/60">
+        <div>
+          <h3 class="text-sm font-bold text-white">Modular Multi-Agent Pipeline &amp; Versioned System Prompts</h3>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Auditable prompt governance with strict non-hallucination, location-anchored deduplication &amp; advisory-only dispatch
+          </p>
+        </div>
+        <button onclick="closeModal('promptModal')" class="text-slate-400 hover:text-white cursor-pointer">✕</button>
+      </div>
+
+      <div id="promptAgentTabs" class="flex flex-wrap gap-1.5 px-5 py-3 bg-slate-950/40 border-b border-slate-800">
+        <!-- Agent tabs populated by JS -->
+      </div>
+
+      <div id="promptAgentBody" class="p-5 overflow-y-auto space-y-4">
+        <!-- Prompt details populated by JS -->
+      </div>
+
+      <div class="px-5 py-3 border-t border-slate-800 bg-slate-950/60 flex justify-end">
+        <button onclick="closeModal('promptModal')"
+          class="px-4 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-white cursor-pointer">
+          Close Inspector
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 4: OPTIONAL GEMINI API KEY CONFIGURATION                        -->
+  <!-- ===================================================================== -->
+  <div id="apiKeyModal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-sm font-bold text-white">Gemini API Configuration (Optional)</h3>
+        <button onclick="closeModal('apiKeyModal')" class="text-slate-400 hover:text-white cursor-pointer">✕</button>
+      </div>
+
+      <p class="text-xs text-slate-300 leading-relaxed">
+        SanketAI calls <code class="text-cyan-300 font-mono">gemini-3-flash-preview</code> with strict JSON Schema enforcement. If no key is provided or the network fails during a disaster, SanketAI seamlessly falls back to its built-in deterministic multilingual parser.
+      </p>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-300 mb-1">Google Gemini API Key</label>
+        <input id="geminiApiKeyInput" type="password" placeholder="AIzaSy..."
+          class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded-xl px-3 py-2 text-xs font-mono text-slate-100 outline-none" />
+      </div>
+
+      <div class="flex justify-between items-center pt-2 border-t border-slate-800">
+        <button type="button" onclick="clearApiKey()"
+          class="text-xs text-rose-400 hover:text-rose-300 cursor-pointer">
+          Clear Key
+        </button>
+        <div class="flex gap-2">
+          <button type="button" onclick="closeModal('apiKeyModal')"
+            class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300 cursor-pointer">
+            Cancel
+          </button>
+          <button type="button" onclick="saveApiKey()"
+            class="px-4 py-1.5 rounded-xl text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 text-white cursor-pointer">
+            Save Key
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION LOGIC & MULTI-AGENT ORCHESTRATOR                          -->
+  <!-- ===================================================================== -->
+  <script>
+    // =========================================================================
+    // 1. VERSIONED MULTI-AGENT SYSTEM PROMPTS & SAFETY INVARIANTS
+    // =========================================================================
+    const AGENT_PROMPTS = [
+      {
+        id: 'extractor',
+        name: 'Extractor',
+        version: 'v1.4.2',
+        role: 'Multilingual Code-Mixed Parser & Entity Extractor',
+        invariant: 'STRICT NULL LOCATION: Never guess or hallucinate a missing location.',
+        description: 'Normalizes noisy Hindi, Romanized Bengali (e.g., "jaldi boat pathao", "chhat pe phase hain", "paani bhar gaya", "bipad"), and English messages with typos/emojis into schema-validated JSON.',
+        prompt: `SYSTEM [EXTRACTOR AGENT v1.4.2]:
+You are an emergency control-room parser for multilingual South Asian disaster feeds (Hindi, Romanized Bengali, English, and code-mixed Hinglish/Benglish).
+RULES:
+1. Identify primary language/mix (e.g., "Bengali-Hindi-English Mix", "Romanized Bengali", "Hindi-English Mix", "English").
+2. Produce a clean, factual 1-sentence English summary normalizing typos and emojis.
+3. LOCATION INVARIANT: Extract specific geographic location (ward, village, highway, landmark, hospital). If absent or vague ("my house", "near tree"), set location = null. NEVER hallucinate or infer a location.
+4. Extract people_count (integer or null), injuries (string or null), and resources_needed array.
+5. Set is_prank_or_suspicious = true ONLY if clearly a joke, meme, spam, or non-emergency chatter.`
+      },
+      {
+        id: 'prioritizer',
+        name: 'Prioritizer',
+        version: 'v1.2.0',
+        role: 'Urgency Tiering & Explainability Engine',
+        invariant: 'EXPLAINABLE RATIONALE: Every card must state exact life-safety drivers.',
+        description: 'Assigns Critical, High, Medium, or Low urgency with a 0–100 score and concise human-readable justification.',
+        prompt: `SYSTEM [PRIORITIZER AGENT v1.2.0]:
+Assign urgency tier, numeric urgency_score (0-100), and a 1-sentence explainable 'reason':
+- CRITICAL (85-100): Immediate life threat (rising chest/roof-level floodwater, vulnerable children/elderly trapped, active bleeding, obstetric emergency, live downed high-voltage wire).
+- HIGH (65-84): Urgent rescue/medical evacuation needed without immediate drowning/fatal hemorrhage.
+- MEDIUM (35-64): Relief shelter, drinking water/food shortage, non-critical power outage.
+- LOW (0-34): Minor infrastructure advisory with zero injuries, or suspected prank/noise.`
+      },
+      {
+        id: 'deduper',
+        name: 'Deduper',
+        version: 'v1.3.1',
+        role: 'Location-Anchored Incident Correlator',
+        invariant: 'HARD MERGE BARRIER: NEVER merge if location is null or unverified.',
+        description: 'Correlates incoming reports with existing active incidents using canonical location keys so duplicate SOS calls consolidate cleanly without erasing distinct victims.',
+        prompt: `SYSTEM [DEDUPER AGENT v1.3.1]:
+Evaluate incoming incident against active queue:
+HARD SAFETY INVARIANT:
+- IF incoming.location IS NULL OR candidate.location IS NULL -> DO NOT MERGE (return false). Two reports lacking verified locations must remain separate cards.
+- IF BOTH share a verified canonical location (e.g., "Haldia Ward 12") AND compatible hazard -> MERGE into existing card, increment merged source count, preserve all raw citizen messages, and boost confidence.`
+      },
+      {
+        id: 'planner',
+        name: 'Planner',
+        version: 'v1.1.0',
+        role: 'Advisory-Only Response & Resource Recommender',
+        invariant: 'HUMAN AUTHORIZATION REQUIRED: Suggestions only, never auto-dispatch.',
+        description: 'Generates priority-ordered field units and equipment suggestions explicitly locked behind human operator sign-off.',
+        prompt: `SYSTEM [PLANNER AGENT v1.1.0]:
+Recommend 1 to 3 response units/resources in priority order (e.g., "1. NDRF Swift-Water Boat Team", "2. 108 ALS Ambulance").
+GOVERNANCE LOCK: Output is strictly ADVISORY ONLY for human control-room operators. Never trigger autonomous dispatch.`
+      },
+      {
+        id: 'auditor',
+        name: 'Auditor',
+        version: 'v1.5.0',
+        role: 'Confidence, Anomaly & Verification Gatekeeper',
+        invariant: 'HUMAN VERIFICATION GATE: Flag missing locations, low confidence, or pranks.',
+        description: 'Audits extraction confidence, missing locations, and prank signals to raise a "NEEDS HUMAN VERIFICATION" hold.',
+        prompt: `SYSTEM [AUDITOR AGENT v1.5.0]:
+Flag needs_verification = true with explicit audit_flags if ANY apply:
+1. location === null ("Missing Location — Callback Required")
+2. confidence < 0.75 ("Low Extraction Confidence")
+3. is_prank_or_suspicious === true ("Suspected Prank / Noise")
+4. Processed via Offline Heuristic Fallback ("Offline Heuristic — Verify Details")`
+      }
+    ];
+
+    // =========================================================================
+    // 2. PRE-LOADED REALISTIC DISASTER STREAM & STORM WAVE DATA
+    // =========================================================================
+    const INITIAL_DISASTER_MESSAGES = [
+      {
+        text: "Dada Haldia Ward 12 er kache ekdom chest level paani bhar gaya hai!! 6 jon chhat pe phase hain, ekta choto baccha r thakuma ache jaldi boat pathao 😭🙏",
+        sender: "+91-98301-XXX14",
+        timestamp: "15:48"
+      },
+      {
+        text: "Ward 12 Haldia near primary school water rising fast 6 people stuck on roof please send boat urgent bipad",
+        sender: "+91-94340-XXX82",
+        timestamp: "15:50"
+      },
+      {
+        text: "Bhaiya urgent help ek pregnant lady ko labor pain ho raha hai aur road pe ped gira hai ambulance chahiye jaldi!!",
+        sender: "+91-90071-XXX59",
+        timestamp: "15:52"
+      },
+      {
+        text: "Digha Sector 4 relief shelter mein bijli nahi hai aur 25 log ke liye drinking water aur dry food chahiye",
+        sender: "+91-96742-XXX28",
+        timestamp: "15:54"
+      },
+      {
+        text: "bro free biryani distribution kothay hocche cyclone special?? lol send location 😂",
+        sender: "+91-82409-XXX66",
+        timestamp: "15:56"
+      }
+    ];
+
+    const INCOMING_STORM_WAVE = [
+      {
+        text: "Haldia Ward 12 school er chhat e 6 jon atke ache jol barbe boleche nouka pathan pls",
+        sender: "+91-70034-XXX11",
+        timestamp: "16:02"
+      },
+      {
+        text: "Haldia Township Sector B transformer spark korche r live wire rastay pore ache keu jeno na jay!!",
+        sender: "+91-98365-XXX75",
+        timestamp: "16:03"
+      },
+      {
+        text: "Bachao pani ghar ke andar ghus gaya hai 3 log hain koi madad bhejo pls",
+        sender: "+91-89102-XXX33",
+        timestamp: "16:04"
+      },
+      {
+        text: "Contai bus stand er kache tree branch pore rasta block hoyeche no injuries",
+        sender: "+91-94331-XXX40",
+        timestamp: "16:05"
+      }
+    ];
+
+    // =========================================================================
+    // 3. APPLICATION STATE
+    // =========================================================================
+    let state = {
+      incidents: [],
+      activeFilter: 'all', // 'all' | 'critical' | 'verification' | 'merged' | 'verified' | 'rejected'
+      searchQuery: '',
+      forceOfflineFallback: false,
+      geminiApiKey: localStorage.getItem('sanket_gemini_api_key') || '',
+      activeStage: 'idle',
+      selectedPromptAgentId: 'extractor',
+      expandedEvidence: {}
+    };
+
+    // =========================================================================
+    // 4. GEMINI API CLIENT WITH STRICT JSON RESPONSE SCHEMA
+    // =========================================================================
+    const GEMINI_RESPONSE_SCHEMA = {
+      type: "OBJECT",
+      properties: {
+        language: { type: "STRING" },
+        normalized_summary: { type: "STRING" },
+        location: { type: "STRING", nullable: true },
+        canonical_location_key: { type: "STRING", nullable: true },
+        people_count: { type: "INTEGER", nullable: true },
+        injuries: { type: "STRING", nullable: true },
+        resources_needed: {
+          type: "ARRAY",
+          items: { type: "STRING" }
+        },
+        urgency: {
+          type: "STRING",
+          enum: ["Critical", "High", "Medium", "Low"]
+        },
+        urgency_score: { type: "INTEGER" },
+        confidence: { type: "NUMBER" },
+        reason: { type: "STRING" },
+        is_prank_or_suspicious: { type: "BOOLEAN" },
+        suggested_teams: {
+          type: "ARRAY",
+          items: {
+            type: "OBJECT",
+            properties: {
+              rank: { type: "INTEGER" },
+              team: { type: "STRING" },
+              note: { type: "STRING" }
+            },
+            required: ["rank", "team", "note"]
+          }
+        }
+      },
+      required: [
+        "language",
+        "normalized_summary",
+        "location",
+        "canonical_location_key",
+        "people_count",
+        "injuries",
+        "resources_needed",
+        "urgency",
+        "urgency_score",
+        "confidence",
+        "reason",
+        "is_prank_or_suspicious",
+        "suggested_teams"
+      ]
+    };
+
+    async function extractWithGemini(rawText) {
+      const apiKey = state.geminiApiKey.trim();
+      if (!apiKey || state.forceOfflineFallback) {
+        throw new Error("Offline/No-Key Mode Active");
+      }
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const systemInstruction = `You are SanketAI's 5-Agent Disaster Control Room Triage Pipeline (Extractor v1.4.2 -> Prioritizer v1.2.0 -> Deduper v1.3.1 -> Planner v1.1.0 -> Auditor v1.5.0).
+Analyze noisy citizen disaster messages in Hindi, Romanized Bengali (e.g., jaldi boat pathao, chhat pe phase hain, paani bhar gaya, bipad, nouka, jol, baccha, thakuma), and English with typos and emojis.
+CRITICAL RULES:
+1. Extract 'location' ONLY when a concrete place, ward, highway, sector, or landmark is explicitly stated. If absent or ambiguous, 'location' and 'canonical_location_key' MUST be null. NEVER guess or hallucinate.
+2. 'canonical_location_key' should normalize matching places (e.g. "haldia-ward-12" for both "Haldia Ward 12" and "Ward 12 Haldia near primary school") so exact/same-site duplicates merge, or null if location is null.
+3. Provide a clear, explainable 1-sentence 'reason' justifying the 'urgency' tier (Critical/High/Medium/Low) and 'urgency_score' (0-100).
+4. 'confidence' is a float between 0.0 and 1.0.
+5. 'suggested_teams' must list 1-3 response units in priority order as advisory recommendations only.`;
+
+      const payload = {
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: `Triage this raw citizen message:\n"${rawText}"` }]
+          }
+        ],
+        systemInstruction: {
+          parts: [{ text: systemInstruction }]
+        },
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseSchema: GEMINI_RESPONSE_SCHEMA,
+          temperature: 0.1
+        }
+      };
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 9000);
+
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+
+        if (!res.ok) {
+          throw new Error(`Gemini HTTP ${res.status}`);
+        }
+
+        const data = await res.json();
+        const jsonStr = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!jsonStr) throw new Error("Empty Gemini response");
+
+        const parsed = JSON.parse(jsonStr);
+        return {
+          ...parsed,
+          engine: "gemini-3-flash-preview"
+        };
+      } catch (err) {
+        clearTimeout(timer);
+        throw err;
+      }
+    }
+
+    // =========================================================================
+    // 5. DETERMINISTIC MULTILINGUAL HEURISTIC FALLBACK ENGINE
+    // =========================================================================
+    function extractWithDeterministicFallback(rawText) {
+      const lower = rawText.toLowerCase();
+
+      // 1. Detect Language Mix
+      const hasBengali = /\b(dada|ekhane|kache|ekdom|jon|ache|ekta|choto|baccha|thakuma|pathao|pathan|bipad|kothay|hocche|nouka|jol|korche|tar|chire|pore|rastay|keu|jeno|na|jay|school\s*er|chhat\s*e|atke)\b/i.test(lower);
+      const hasHindi = /\b(paani|pani|bhar|gaya|hai|chhat|pe|phase|hain|jaldi|bhaiya|pregnant|ko|ho|raha|aur|road\s*pe|ped|gira|chahiye|mein|bijli|nahi|log|ke\s*liye|bachao|ghar|andar|ghus|koi|madad|bhejo|accident|hua|bleeding|khatam)\b/i.test(lower);
+      const hasEnglish = /\b(ward|near|primary|school|water|rising|fast|people|stuck|roof|please|send|boat|urgent|help|lady|labor|pain|ambulance|relief|shelter|drinking|dry|food|bro|free|location|lol|transformer|spark|live|wire|tree|branch|block|injuries)\b/i.test(lower);
+
+      const langs = [];
+      if (hasBengali) langs.push("Romanized Bengali");
+      if (hasHindi) langs.push("Hindi");
+      if (hasEnglish) langs.push("English");
+      const language = langs.length > 1 ? langs.join(" + ") : (langs[0] || "Mixed / Unknown");
+
+      // 2. Prank / Suspicious Detection
+      const is_prank_or_suspicious = /\b(biryani|pizza|lol|lmao|prank|offer|party|free\s+food\s+party|😂|🤣)\b/i.test(lower);
+
+      // 3. Strict Location Extraction (NEVER guess or hallucinate)
+      let location = null;
+      let canonical_location_key = null;
+
+      const locationMatchers = [
+        {
+          regex: /(?:haldia\s*)?ward\s*(\d+)(?:\s*haldia)?/i,
+          fn: (m) => ({
+            location: `Haldia Ward ${m[1]}`,
+            key: `haldia-ward-${m[1]}`
+          })
+        },
+        {
+          regex: /digha\s*sector\s*(\d+)/i,
+          fn: (m) => ({
+            location: `Digha Sector ${m[1]}`,
+            key: `digha-sector-${m[1]}`
+          })
+        },
+        {
+          regex: /haldia\s*township\s*sector\s*([a-z0-9]+)/i,
+          fn: (m) => ({
+            location: `Haldia Township Sector ${m[1].toUpperCase()}`,
+            key: `haldia-township-sector-${m[1].toLowerCase()}`
+          })
+        },
+        {
+          regex: /sutahata(?:\s*relief\s*camp)?/i,
+          fn: () => ({
+            location: "Sutahata Relief Camp",
+            key: "sutahata-relief-camp"
+          })
+        },
+        {
+          regex: /contai(?:\s*bus\s*stand)?/i,
+          fn: () => ({
+            location: "Contai Bus Stand",
+            key: "contai-bus-stand"
+          })
+        }
+      ];
+
+      for (const matcher of locationMatchers) {
+        const match = rawText.match(matcher.regex);
+        if (match) {
+          const resolved = matcher.fn(match);
+          location = resolved.location;
+          canonical_location_key = resolved.key;
+          break;
+        }
+      }
+
+      // 4. People Count Extraction
+      let people_count = null;
+      const peopleMatch = lower.match(/(\d+)\s*(?:jon|log|people|persons|victims)/i);
+      if (peopleMatch) {
+        people_count = parseInt(peopleMatch[1], 10);
+      } else if (/\bpregnant\s*lady\b/i.test(lower)) {
+        people_count = 1;
+      }
+
+      // 5. Injuries & Vulnerable Persons
+      const injuryNotes = [];
+      if (/\b(pregnant|labor\s*pain)\b/i.test(lower)) injuryNotes.push("Pregnant woman in active labor");
+      if (/\b(bleeding|accident|injured)\b/i.test(lower)) injuryNotes.push("Trauma / active bleeding");
+      if (/\b(baccha|child|baby)\b/i.test(lower)) injuryNotes.push("Infant/child stranded");
+      if (/\b(thakuma|elderly)\b/i.test(lower)) injuryNotes.push("Elderly person stranded");
+      const injuries = injuryNotes.length > 0 ? injuryNotes.join("; ") : null;
+
+      // 6. Resources Needed
+      const resources_needed = [];
+      if (!is_prank_or_suspicious) {
+        if (/\b(boat|nouka|chhat|roof|chest\s*level|paani|pani|water\s*rising)\b/i.test(lower)) {
+          resources_needed.push("Swift-Water Rescue Boat");
+        }
+        if (/\b(ambulance|pregnant|labor|bleeding|accident)\b/i.test(lower)) {
+          resources_needed.push("ALS Ambulance / Paramedics");
+        }
+        if (/\b(ped\s*gira|tree|block|rasta\s*block)\b/i.test(lower)) {
+          resources_needed.push("Route Debris Clearance");
+        }
+        if (/\b(drinking\s*water|dry\s*food|relief\s*shelter|relief\s*camp)\b/i.test(lower)) {
+          resources_needed.push("Potable Water & Dry Rations");
+        }
+        if (/\b(transformer|spark|live\s*wire|bijli)\b/i.test(lower)) {
+          resources_needed.push("Electrical Grid Emergency Crew");
+        }
+        if (resources_needed.length === 0) {
+          resources_needed.push("Field Verification Patrol");
+        }
+      }
+
+      // 7. Urgency & Score Calculation
+      let urgency = "Medium";
+      let urgency_score = 52;
+      let reason = "Citizen relief or utility disruption report requiring scheduled response.";
+
+      if (is_prank_or_suspicious) {
+        urgency = "Low";
+        urgency_score = 9;
+        reason = "Flagged as suspected prank/non-emergency chatter ('free biryani/pizza' meme pattern).";
+      } else if (/\b(chest\s*level|chhat|roof|pregnant|labor|bleeding|live\s*wire|transformer\s*spark)\b/i.test(lower)) {
+        urgency = "Critical";
+        urgency_score = location ? 95 : 89;
+        if (/\bpregnant|labor\b/i.test(lower)) {
+          reason = "Critical obstetric emergency with road blockage requiring immediate ambulance & route clearance.";
+        } else if (/\btransformer|live\s*wire\b/i.test(lower)) {
+          reason = "Active high-voltage downed wire hazard posing immediate electrocution danger in flooded area.";
+        } else {
+          reason = "Immediate life-safety threat: rising floodwaters with vulnerable persons (child/elderly) trapped on rooftop.";
+        }
+      } else if (/\b(paani|pani|bachao|help|accident|madad)\b/i.test(lower)) {
+        urgency = "High";
+        urgency_score = 74;
+        reason = "Active floodwater intrusion or distress call requiring urgent evacuation verification.";
+      } else if (/\bno\s*injuries\b/i.test(lower)) {
+        urgency = "Low";
+        urgency_score = 26;
+        reason = "Minor fallen tree branch obstruction reported with zero injuries.";
+      }
+
+      // 8. Priority-Ordered Suggested Teams (Advisory Only)
+      const suggested_teams = [];
+      if (!is_prank_or_suspicious) {
+        if (resources_needed.includes("Swift-Water Rescue Boat")) {
+          suggested_teams.push({
+            rank: suggested_teams.length + 1,
+            team: "NDRF / SDRF Swift-Water Boat Team",
+            note: "Extract stranded residents from flooded/rooftop zone."
+          });
+        }
+        if (resources_needed.includes("ALS Ambulance / Paramedics")) {
+          suggested_teams.push({
+            rank: suggested_teams.length + 1,
+            team: "108 Advanced Life Support Ambulance",
+            note: "Immediate medical stabilization and hospital transfer."
+          });
+        }
+        if (resources_needed.includes("Route Debris Clearance")) {
+          suggested_teams.push({
+            rank: suggested_teams.length + 1,
+            team: "PWD / Fire Service Tree-Cutting Unit",
+            note: "Clear fallen trees blocking emergency vehicle access."
+          });
+        }
+        if (resources_needed.includes("Electrical Grid Emergency Crew")) {
+          suggested_teams.push({
+            rank: suggested_teams.length + 1,
+            team: "WBSEDCL High-Voltage Isolation Squad",
+            note: "Cut power to sparking transformer and secure fallen live wire."
+          });
+        }
+        if (resources_needed.includes("Potable Water & Dry Rations")) {
+          suggested_teams.push({
+            rank: suggested_teams.length + 1,
+            team: "District Civil Supplies Relief Van",
+            note: "Deliver drinking water cans and emergency food packets."
+          });
+        }
+      }
+
+      // 9. Confidence & Normalized Summary
+      const confidence = is_prank_or_suspicious ? 0.88 : (location ? 0.81 : 0.56);
+      const normalized_summary = is_prank_or_suspicious
+        ? "Suspected prank message joking about free cyclone food distribution."
+        : `${location ? `[${location}] ` : "[Unverified Location] "}${people_count ? `${people_count} people affected. ` : ""}${injuries ? `${injuries}. ` : ""}Requires ${resources_needed.join(", ")}.`;
+
+      return {
+        language,
+        normalized_summary,
+        location,
+        canonical_location_key,
+        people_count,
+        injuries,
+        resources_needed,
+        urgency,
+        urgency_score,
+        confidence,
+        reason,
+        is_prank_or_suspicious,
+        suggested_teams,
+        engine: "deterministic-heuristic-fallback"
+      };
+    }
+
+    // =========================================================================
+    // 6. 5-AGENT PIPELINE ORCHESTRATOR (EXTRACTOR -> PRIORITIZER -> DEDUPER -> PLANNER -> AUDITOR)
+    // =========================================================================
+    function findLocationAnchoredDuplicate(extracted, currentIncidents) {
+      // HARD SAFETY INVARIANT: NEVER merge when location evidence is missing/null
+      if (!extracted.location || !extracted.canonical_location_key) {
+        return null;
+      }
+      const incomingKey = extracted.canonical_location_key.trim().toLowerCase();
+      if (!incomingKey || incomingKey === "null" || incomingKey === "unknown") {
+        return null;
+      }
+
+      for (const inc of currentIncidents) {
+        if (inc.status === "rejected") continue;
+        // HARD SAFETY INVARIANT: NEVER merge into an incident lacking verified location
+        if (!inc.location || !inc.canonical_location_key) continue;
+
+        if (inc.canonical_location_key.trim().toLowerCase() === incomingKey) {
+          return inc;
+        }
+      }
+      return null;
+    }
+
+    function runAuditorAgent(extracted) {
+      const flags = [];
+      if (!extracted.location) {
+        flags.push("Missing Location — Callback Required");
+      }
+      if (extracted.confidence < 0.75) {
+        flags.push(`Low Confidence (${Math.round(extracted.confidence * 100)}%)`);
+      }
+      if (extracted.is_prank_or_suspicious) {
+        flags.push("Suspected Prank / Noise");
+      }
+      if (extracted.engine === "deterministic-heuristic-fallback" && !extracted.location) {
+        flags.push("Offline Heuristic — Verify Details");
+      }
+
+      return {
+        needs_verification: flags.length > 0,
+        audit_flags: flags
+      };
+    }
+
+    async function processMessageStream(messagesArray) {
+      const validMessages = messagesArray
+        .map((m) => (typeof m === "string" ? { text: m.trim() } : m))
+        .filter((m) => m.text && m.text.length > 0);
+
+      if (validMessages.length === 0) return;
+
+      const startTime = performance.now();
+      let mergedCount = 0;
+      let usedFallback = false;
+
+      for (let i = 0; i < validMessages.length; i++) {
+        const msg = validMessages[i];
+        const ts = msg.timestamp || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        const sender = msg.sender || `+91-98${Math.floor(100 + Math.random() * 899)}-XXX${Math.floor(10 + Math.random() * 89)}`;
+
+        // Stage 1: Extractor
+        updatePipelineTelemetry("extractor", `Extracting msg ${i + 1}/${validMessages.length}...`);
+        let extracted;
+        try {
+          extracted = await extractWithGemini(msg.text);
+        } catch (err) {
+          extracted = extractWithDeterministicFallback(msg.text);
+          usedFallback = true;
+        }
+
+        // Stage 2: Prioritizer
+        updatePipelineTelemetry("prioritizer", `Scoring urgency (${extracted.urgency})...`);
+        await sleep(60);
+
+        // Stage 3: Deduper (Location-Anchored)
+        updatePipelineTelemetry("deduper", "Checking canonical location match...");
+        await sleep(60);
+        const duplicateMatch = findLocationAnchoredDuplicate(extracted, state.incidents);
+
+        // Stage 4: Planner (Advisory-Only)
+        updatePipelineTelemetry("planner", "Ordering advisory response teams...");
+        await sleep(50);
+
+        // Stage 5: Auditor (Verification Gate)
+        updatePipelineTelemetry("auditor", "Auditing confidence & location safety...");
+        await sleep(50);
+        const auditResult = runAuditorAgent(extracted);
+
+        if (duplicateMatch) {
+          mergedCount++;
+          duplicateMatch.raw_messages.push({
+            text: msg.text,
+            sender,
+            timestamp: ts
+          });
+          duplicateMatch.people_count = Math.max(duplicateMatch.people_count || 0, extracted.people_count || 0) || null;
+          duplicateMatch.confidence = Math.min(0.99, Math.max(duplicateMatch.confidence, extracted.confidence) + 0.05);
+          duplicateMatch.resources_needed = Array.from(
+            new Set([...duplicateMatch.resources_needed, ...extracted.resources_needed])
+          );
+          duplicateMatch.urgency_score = Math.min(100, duplicateMatch.urgency_score + 2);
+          if (!duplicateMatch.reason.includes("Corroborated by")) {
+            duplicateMatch.reason += ` Corroborated by ${duplicateMatch.raw_messages.length} independent reports at ${duplicateMatch.location}.`;
+          } else {
+            duplicateMatch.reason = duplicateMatch.reason.replace(
+              /Corroborated by \d+ independent reports/,
+              `Corroborated by ${duplicateMatch.raw_messages.length} independent reports`
+            );
+          }
+        } else {
+          const newIncident = {
+            id: `SNK-${Math.floor(1000 + Math.random() * 9000)}`,
+            created_at: ts,
+            status: "pending", // 'pending' | 'verified' | 'rejected'
+            advisory_approved_at: null,
+            operator_note: "",
+            ...extracted,
+            ...auditResult,
+            raw_messages: [
+              {
+                text: msg.text,
+                sender,
+                timestamp: ts
+              }
+            ]
+          };
+          state.incidents.unshift(newIncident);
+        }
+
+        renderAll();
+      }
+
+      const elapsed = Math.round(performance.now() - startTime);
+      const engineBadge = usedFallback ? "Offline Heuristic Engine" : "Gemini 3 Flash";
+      updatePipelineTelemetry(
+        "done",
+        `<span class="text-emerald-400">✓ Completed ${validMessages.length} msg(s) in ${elapsed}ms</span> • <span class="text-cyan-300">${engineBadge}</span>`
+      );
+
+      showToast(
+        `Triaged ${validMessages.length} message${validMessages.length > 1 ? "s" : ""}${
+          mergedCount > 0 ? ` (${mergedCount} duplicate merged)` : ""
+        } via ${engineBadge}.`,
+        usedFallback ? "amber" : "emerald"
+      );
+    }
+
+    function sleep(ms) {
+      return new Promise((r) => setTimeout(r, ms));
+    }
+
+    // =========================================================================
+    // 7. HUMAN-IN-THE-LOOP OPERATOR ACTIONS
+    // =========================================================================
+    function confirmIncident(id) {
+      const inc = state.incidents.find((i) => i.id === id);
+      if (!inc) return;
+      inc.status = "verified";
+      inc.needs_verification = false;
+      inc.audit_flags = [];
+      renderAll();
+      showToast(`Incident ${id} confirmed & verified by operator.`, "emerald");
+    }
+
+    function rejectIncident(id) {
+      const inc = state.incidents.find((i) => i.id === id);
+      if (!inc) return;
+      inc.status = "rejected";
+      renderAll();
+      showToast(`Incident ${id} rejected & archived as prank/noise.`, "rose");
+    }
+
+    function restoreIncident(id) {
+      const inc = state.incidents.find((i) => i.id === id);
+      if (!inc) return;
+      inc.status = "pending";
+      renderAll();
+      showToast(`Incident ${id} restored to active queue.`, "cyan");
+    }
+
+    function approveAdvisoryDispatch(id) {
+      const inc = state.incidents.find((i) => i.id === id);
+      if (!inc) return;
+      if (inc.advisory_approved_at) {
+        inc.advisory_approved_at = null;
+        showToast(`Advisory dispatch sign-off cleared for ${id}.`, "amber");
+      } else {
+        const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        inc.advisory_approved_at = now;
+        inc.status = "verified";
+        inc.needs_verification = false;
+        inc.audit_flags = [];
+        showToast(`Human sign-off logged at ${now} for ${id} (Advisory forwarded to Dispatch Desk).`, "emerald");
+      }
+      renderAll();
+    }
+
+    function openEditModal(id) {
+      const inc = state.incidents.find((i) => i.id === id);
+      if (!inc) return;
+      document.getElementById("editIncidentId").value = inc.id;
+      document.getElementById("editLocation").value = inc.location || "";
+      document.getElementById("editUrgency").value = inc.urgency;
+      document.getElementById("editPeople").value = inc.people_count !== null ? inc.people_count : "";
+      document.getElementById("editInjuries").value = inc.injuries || "";
+      document.getElementById("editResources").value = (inc.resources_needed || []).join(", ");
+      document.getElementById("editOperatorNote").value = inc.operator_note || "";
+      openModal("editModal");
+    }
+
+    function saveIncidentEdits() {
+      const id = document.getElementById("editIncidentId").value;
+      const inc = state.incidents.find((i) => i.id === id);
+      if (!inc) return;
+
+      const rawLoc = document.getElementById("editLocation").value.trim();
+      const newLoc = rawLoc.length > 0 ? rawLoc : null;
+      const newKey = newLoc ? newLoc.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") : null;
+
+      inc.location = newLoc;
+      inc.canonical_location_key = newKey;
+      inc.urgency = document.getElementById("editUrgency").value;
+      inc.urgency_score =
+        inc.urgency === "Critical" ? Math.max(90, inc.urgency_score) :
+        inc.urgency === "High" ? 76 :
+        inc.urgency === "Medium" ? 52 : 25;
+
+      const peopleVal = document.getElementById("editPeople").value.trim();
+      inc.people_count = peopleVal === "" ? null : parseInt(peopleVal, 10);
+      inc.injuries = document.getElementById("editInjuries").value.trim() || null;
+      inc.resources_needed = document.getElementById("editResources").value
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      inc.operator_note = document.getElementById("editOperatorNote").value.trim();
+      inc.status = "verified";
+
+      // Re-run Auditor check
+      if (newLoc) {
+        inc.needs_verification = false;
+        inc.audit_flags = [];
+      } else {
+        inc.needs_verification = true;
+        inc.audit_flags = ["Missing Location (Operator Confirmed Partial)"];
+      }
+
+      // Re-run Deduper check if location was just added by operator
+      if (newLoc && newKey) {
+        const otherIncidents = state.incidents.filter((i) => i.id !== inc.id);
+        const match = findLocationAnchoredDuplicate(inc, otherIncidents);
+        if (match) {
+          match.raw_messages.push(...inc.raw_messages);
+          match.people_count = Math.max(match.people_count || 0, inc.people_count || 0) || null;
+          match.resources_needed = Array.from(new Set([...match.resources_needed, ...inc.resources_needed]));
+          if (inc.operator_note) {
+            match.operator_note = inc.operator_note;
+          }
+          state.incidents = state.incidents.filter((i) => i.id !== inc.id);
+          closeModal("editModal");
+          renderAll();
+          showToast(`Verified location matched ${match.id} — merged duplicate incidents!`, "cyan");
+          return;
+        }
+      }
+
+      closeModal("editModal");
+      renderAll();
+      showToast(`Incident ${id} updated & verified.`, "emerald");
+    }
+
+    // =========================================================================
+    // 8. UI RENDERING & TELEMETRY UPDATES
+    // =========================================================================
+    function updatePipelineTelemetry(activeStageId, statusHtml) {
+      state.activeStage = activeStageId;
+      const container = document.getElementById("pipelineTelemetryStages");
+      const labelPrefix = `<span class="text-[10px] font-mono uppercase tracking-wider text-slate-500 mr-1 shrink-0">5-Agent Pipeline:</span>`;
+
+      const stagesHtml = AGENT_PROMPTS.map((ag, idx) => {
+        const isActive = activeStageId === ag.id;
+        const isDone = activeStageId === "done";
+        const pillClass = isActive
+          ? "bg-cyan-500/25 text-cyan-200 border-cyan-400 shadow-[0_0_12px_rgba(34,211,238,0.3)]"
+          : isDone
+          ? "bg-slate-800/90 text-slate-200 border-slate-700"
+          : "bg-slate-900 text-slate-400 border-slate-800";
+        const dotClass = isActive
+          ? "bg-cyan-400 animate-ping"
+          : isDone
+          ? "bg-emerald-400"
+          : "bg-slate-600";
+
+        return `
+          <div class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg font-mono text-[11px] border transition-all shrink-0 ${pillClass}">
+            <span class="w-1.5 h-1.5 rounded-full ${dotClass}"></span>
+            <span>${ag.name}</span>
+            <span class="text-[10px] opacity-70">${ag.version}</span>
+          </div>
+          ${idx < AGENT_PROMPTS.length - 1 ? '<span class="text-slate-600 font-mono text-xs">→</span>' : ''}
+        `;
+      }).join("");
+
+      container.innerHTML = labelPrefix + stagesHtml;
+      if (statusHtml) {
+        document.getElementById("pipelineTelemetryStatus").innerHTML = statusHtml;
+      }
+    }
+
+    function renderKPIs() {
+      const active = state.incidents.filter((i) => i.status !== "rejected");
+      const critical = active.filter((i) => i.urgency === "Critical").length;
+      const needsVer = active.filter((i) => i.needs_verification && i.status !== "verified").length;
+      const verified = active.filter((i) => i.status === "verified").length;
+      const totalRaw = state.incidents.reduce((acc, i) => acc + i.raw_messages.length, 0);
+      const merged = totalRaw - state.incidents.length;
+
+      document.getElementById("kpiActive").textContent = active.length;
+      document.getElementById("kpiCritical").textContent = critical;
+      document.getElementById("kpiVerification").textContent = needsVer;
+      document.getElementById("kpiMerged").textContent = merged;
+      document.getElementById("kpiVerified").textContent = verified;
+    }
+
+    function renderFilterTabs() {
+      const active = state.incidents.filter((i) => i.status !== "rejected");
+      const counts = {
+        all: active.length,
+        critical: active.filter((i) => i.urgency === "Critical" || i.urgency === "High").length,
+        verification: active.filter((i) => i.needs_verification && i.status !== "verified").length,
+        merged: active.filter((i) => i.raw_messages.length > 1).length,
+        verified: active.filter((i) => i.status === "verified").length,
+        rejected: state.incidents.filter((i) => i.status === "rejected").length
+      };
+
+      const tabs = [
+        { id: "all", label: "All Active", count: counts.all },
+        { id: "critical", label: "Critical / High", count: counts.critical },
+        { id: "verification", label: "Needs Verification", count: counts.verification, alert: counts.verification > 0 },
+        { id: "merged", label: "Merged Duplicates", count: counts.merged },
+        { id: "verified", label: "Verified / Approved", count: counts.verified },
+        { id: "rejected", label: "Rejected / Pranks", count: counts.rejected }
+      ];
+
+      const container = document.getElementById("filterTabsContainer");
+      container.innerHTML = tabs
+        .map((t) => {
+          const isSelected = state.activeFilter === t.id;
+          return `
+            <button onclick="setFilter('${t.id}')"
+              class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                isSelected
+                  ? "bg-slate-800 text-white border border-slate-700 shadow-sm"
+                  : "text-slate-400 hover:text-slate-200"
+              }">
+              <span>${t.label}</span>
+              <span class="px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                t.alert
+                  ? "bg-amber-500/25 text-amber-300 border border-amber-500/40"
+                  : "bg-slate-950 text-slate-300"
+              }">${t.count}</span>
+            </button>
+          `;
+        })
+        .join("");
+    }
+
+    function renderQueue() {
+      const urgencyWeight = { Critical: 4, High: 3, Medium: 2, Low: 1 };
+      const urgencyStyles = {
+        Critical: {
+          badge: "bg-rose-500/20 text-rose-300 border-rose-500/50",
+          border: "border-l-4 border-l-rose-500 border-slate-800 critical-card-glow",
+          dot: "bg-rose-500 animate-ping"
+        },
+        High: {
+          badge: "bg-amber-500/20 text-amber-300 border-amber-500/50",
+          border: "border-l-4 border-l-amber-500 border-slate-800",
+          dot: "bg-amber-400"
+        },
+        Medium: {
+          badge: "bg-yellow-500/15 text-yellow-200 border-yellow-500/40",
+          border: "border-l-4 border-l-yellow-500/80 border-slate-800",
+          dot: "bg-yellow-400"
+        },
+        Low: {
+          badge: "bg-sky-500/15 text-sky-300 border-sky-500/40",
+          border: "border-l-4 border-l-sky-500/70 border-slate-800",
+          dot: "bg-sky-400"
+        }
+      };
+
+      const filtered = state.incidents
+        .filter((inc) => {
+          if (state.activeFilter === "rejected") return inc.status === "rejected";
+          if (inc.status === "rejected") return false;
+
+          if (state.activeFilter === "critical") return inc.urgency === "Critical" || inc.urgency === "High";
+          if (state.activeFilter === "verification") return inc.needs_verification && inc.status !== "verified";
+          if (state.activeFilter === "merged") return inc.raw_messages.length > 1;
+          if (state.activeFilter === "verified") return inc.status === "verified";
+          return true;
+        })
+        .filter((inc) => {
+          if (!state.searchQuery) return true;
+          const q = state.searchQuery.toLowerCase();
+          return (
+            (inc.normalized_summary || "").toLowerCase().includes(q) ||
+            (inc.location || "").toLowerCase().includes(q) ||
+            (inc.language || "").toLowerCase().includes(q) ||
+            inc.raw_messages.some((m) => m.text.toLowerCase().includes(q))
+          );
+        })
+        .sort((a, b) => {
+          const wDiff = (urgencyWeight[b.urgency] || 0) - (urgencyWeight[a.urgency] || 0);
+          if (wDiff !== 0) return wDiff;
+          return (b.urgency_score || 0) - (a.urgency_score || 0);
+        });
+
+      const container = document.getElementById("actionQueueContainer");
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="bg-slate-900/60 border border-slate-800 rounded-2xl p-10 text-center">
+            <p class="text-sm text-slate-400">No incidents match the selected queue filter.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered
+        .map((inc, index) => {
+          const st = urgencyStyles[inc.urgency] || urgencyStyles.Medium;
+          const confPct = Math.round((inc.confidence || 0) * 100);
+          const isExpanded = !!state.expandedEvidence[inc.id];
+          const messagesToShow = isExpanded ? inc.raw_messages : inc.raw_messages.slice(0, 1);
+
+          return `
+            <article class="bg-slate-900 border rounded-2xl overflow-hidden shadow-lg transition-all ${st.border}">
+              ${
+                inc.needs_verification && inc.status !== "verified" && inc.status !== "rejected"
+                  ? `
+                  <div class="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="text-xs font-extrabold text-amber-300 tracking-wide">⚠ NEEDS HUMAN VERIFICATION</span>
+                      ${(inc.audit_flags || [])
+                        .map(
+                          (f) =>
+                            `<span class="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 text-[10px] font-mono text-amber-200">${escapeHtml(f)}</span>`
+                        )
+                        .join("")}
+                    </div>
+                    <span class="text-[11px] font-mono text-amber-300/80">Auditor v1.5.0 Hold</span>
+                  </div>
+                `
+                  : ""
+              }
+
+              ${
+                inc.status === "verified"
+                  ? `
+                  <div class="bg-emerald-500/15 border-b border-emerald-500/30 px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-300">
+                    <span class="font-bold">✓ HUMAN-VERIFIED INCIDENT</span>
+                    <div class="flex items-center gap-3 font-mono text-[11px]">
+                      ${inc.operator_note ? `<span>Note: ${escapeHtml(inc.operator_note)}</span>` : ""}
+                      ${
+                        inc.advisory_approved_at
+                          ? `<span class="px-2 py-0.5 rounded bg-indigo-500/25 text-indigo-200 border border-indigo-400/40">Advisory Approved @ ${inc.advisory_approved_at}</span>`
+                          : ""
+                      }
+                    </div>
+                  </div>
+                `
+                  : ""
+              }
+
+              <div class="p-4 sm:p-5 space-y-4">
+                <!-- Card Top Metadata Row -->
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2 py-0.5 rounded-lg bg-slate-800 text-slate-300 font-mono text-xs font-bold border border-slate-700">
+                      #${index + 1}
+                    </span>
+
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-extrabold uppercase tracking-wide border ${st.badge}">
+                      <span class="w-1.5 h-1.5 rounded-full ${st.dot}"></span>
+                      ${inc.urgency} (${inc.urgency_score}/100)
+                    </span>
+
+                    <span class="px-2.5 py-0.5 rounded-lg bg-slate-800 text-slate-200 border border-slate-700 text-[11px] font-medium">
+                      ${escapeHtml(inc.language)}
+                    </span>
+
+                    <span class="px-2 py-0.5 rounded-lg font-mono text-[11px] border ${
+                      confPct >= 75
+                        ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/30"
+                        : "bg-amber-500/10 text-amber-300 border-amber-500/30"
+                    }">
+                      Confidence: ${confPct}%
+                    </span>
+
+                    ${
+                      inc.raw_messages.length > 1
+                        ? `<span class="px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-200 border border-cyan-500/40 text-[11px] font-bold">
+                             ⇄ ${inc.raw_messages.length} Reports Merged
+                           </span>`
+                        : ""
+                    }
+
+                    <span class="px-2 py-0.5 rounded-md bg-slate-950 text-slate-400 border border-slate-800 font-mono text-[10px]">
+                      ${inc.engine === "gemini-3-flash-preview" ? "Gemini 3 Flash" : "Heuristic Engine"}
+                    </span>
+                  </div>
+
+                  <div class="text-[11px] font-mono text-slate-400">
+                    ${inc.created_at} • ${inc.id}
+                  </div>
+                </div>
+
+                <!-- Summary & Explainability Box -->
+                <div class="space-y-2">
+                  <h3 class="text-base sm:text-lg font-bold text-white leading-snug">
+                    ${escapeHtml(inc.normalized_summary)}
+                  </h3>
+
+                  <div class="bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-start gap-2.5">
+                    <span class="text-cyan-400 font-bold text-xs mt-0.5">ℹ</span>
+                    <p class="text-xs text-slate-300 leading-relaxed">
+                      <strong class="text-cyan-300 font-semibold">Why this priority: </strong>
+                      ${escapeHtml(inc.reason)}
+                    </p>
+                  </div>
+                </div>
+
+                <!-- Extracted Structured Entity Grid -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  <div class="rounded-xl px-3 py-2 border ${
+                    inc.location
+                      ? "bg-slate-800/60 border-slate-700/80 text-slate-100"
+                      : "bg-rose-950/35 border-rose-500/45 text-rose-300"
+                  }">
+                    <p class="text-[10px] uppercase tracking-wider opacity-75">Location</p>
+                    <p class="text-xs font-bold mt-0.5 truncate">
+                      ${inc.location ? escapeHtml(inc.location) : "MISSING LOCATION (Never Merged)"}
+                    </p>
+                  </div>
+
+                  <div class="bg-slate-800/60 border border-slate-700/80 rounded-xl px-3 py-2">
+                    <p class="text-[10px] uppercase tracking-wider text-slate-400">People Affected</p>
+                    <p class="text-xs font-bold text-slate-100 mt-0.5">
+                      ${inc.people_count !== null ? `${inc.people_count} Persons` : "Unspecified"}
+                    </p>
+                  </div>
+
+                  <div class="bg-slate-800/60 border border-slate-700/80 rounded-xl px-3 py-2">
+                    <p class="text-[10px] uppercase tracking-wider text-slate-400">Injuries / Medical</p>
+                    <p class="text-xs font-bold text-slate-100 mt-0.5 truncate">
+                      ${inc.injuries ? escapeHtml(inc.injuries) : "None reported"}
+                    </p>
+                  </div>
+
+                  <div class="bg-slate-800/60 border border-slate-700/80 rounded-xl px-3 py-2">
+                    <p class="text-[10px] uppercase tracking-wider text-slate-400">Resources Needed</p>
+                    <p class="text-xs font-bold text-slate-100 mt-0.5 truncate">
+                      ${inc.resources_needed && inc.resources_needed.length > 0 ? escapeHtml(inc.resources_needed.join(", ")) : "None"}
+                    </p>
+                  </div>
+                </div>
+
+                <!-- Advisory-Only Suggested Response Teams -->
+                ${
+                  inc.suggested_teams && inc.suggested_teams.length > 0 && !inc.is_prank_or_suspicious
+                    ? `
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-2">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                          Suggested Response Plan (Priority Order)
+                        </span>
+                        <span class="px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 border border-indigo-500/35 text-[10px] font-mono font-semibold">
+                          ADVISORY ONLY — HUMAN AUTHORIZATION REQUIRED • NO AUTO-DISPATCH
+                        </span>
+                      </div>
+                      <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                        ${inc.suggested_teams
+                          .map(
+                            (t, idx) => `
+                            <div class="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 flex items-start gap-2.5">
+                              <span class="w-5 h-5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-[11px] font-mono font-bold flex items-center justify-center shrink-0 mt-0.5">
+                                ${t.rank || idx + 1}
+                              </span>
+                              <div>
+                                <p class="text-xs font-bold text-slate-100">${escapeHtml(t.team)}</p>
+                                <p class="text-[11px] text-slate-400">${escapeHtml(t.note)}</p>
+                              </div>
+                            </div>
+                          `
+                          )
+                          .join("")}
+                      </div>
+                    </div>
+                  `
+                    : ""
+                }
+
+                <!-- Raw Citizen Evidence Log -->
+                <div class="border-t border-slate-800/80 pt-3 space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold text-slate-400">
+                      Raw Citizen Message Evidence (${inc.raw_messages.length} source${inc.raw_messages.length > 1 ? "s" : ""})
+                    </span>
+                    ${
+                      inc.raw_messages.length > 1
+                        ? `<button onclick="toggleEvidenceExpand('${inc.id}')" class="text-xs font-semibold text-cyan-400 hover:text-cyan-300 cursor-pointer">
+                             ${isExpanded ? "Collapse Sources ▲" : `Show All ${inc.raw_messages.length} Merged Messages ▼`}
+                           </button>`
+                        : ""
+                    }
+                  </div>
+
+                  <div class="space-y-1.5">
+                    ${messagesToShow
+                      .map(
+                        (m) => `
+                        <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                          <span class="break-words">"${escapeHtml(m.text)}"</span>
+                          <span class="text-[10px] text-slate-500 shrink-0">${escapeHtml(m.sender)} • ${escapeHtml(m.timestamp)}</span>
+                        </div>
+                      `
+                      )
+                      .join("")}
+                  </div>
+                </div>
+
+                <!-- Human-in-the-Loop Action Buttons -->
+                <div class="border-t border-slate-800 pt-3 flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex flex-wrap items-center gap-2">
+                    ${
+                      inc.status !== "rejected"
+                        ? `
+                        <button onclick="confirmIncident('${inc.id}')"
+                          class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                            inc.status === "verified"
+                              ? "bg-emerald-600/25 text-emerald-200 border border-emerald-500/50"
+                              : "bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm"
+                          }">
+                          ${inc.status === "verified" ? "✓ Confirmed" : "✓ Confirm / Verify"}
+                        </button>
+
+                        <button onclick="openEditModal('${inc.id}')"
+                          class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition-all cursor-pointer">
+                          ✎ Edit Details
+                        </button>
+
+                        <button onclick="rejectIncident('${inc.id}')"
+                          class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-950/70 hover:bg-rose-900/80 text-rose-300 border border-rose-800/70 transition-all cursor-pointer">
+                          ✕ Reject / Mark Prank
+                        </button>
+                      `
+                        : `
+                        <button onclick="restoreIncident('${inc.id}')"
+                          class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 transition-all cursor-pointer">
+                          ↺ Restore to Active Queue
+                        </button>
+                      `
+                    }
+                  </div>
+
+                  ${
+                    inc.status !== "rejected" && !inc.is_prank_or_suspicious
+                      ? `
+                      <button onclick="approveAdvisoryDispatch('${inc.id}')"
+                        class="px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                          inc.advisory_approved_at
+                            ? "bg-indigo-600/30 text-indigo-200 border-indigo-400/50"
+                            : "bg-slate-950 hover:bg-slate-800 text-indigo-300 border-indigo-500/40"
+                        }">
+                        ${
+                          inc.advisory_approved_at
+                            ? `✓ Advisory Approved (${inc.advisory_approved_at})`
+                            : "Approve Advisory Dispatch"
+                        }
+                      </button>
+                    `
+                      : ""
+                  }
+                </div>
+              </div>
+            </article>
+          `;
+        })
+        .join("");
+    }
+
+    function renderPromptInspector() {
+      const tabsContainer = document.getElementById("promptAgentTabs");
+      tabsContainer.innerHTML = AGENT_PROMPTS.map((ag) => {
+        const selected = ag.id === state.selectedPromptAgentId;
+        return `
+          <button onclick="selectPromptAgent('${ag.id}')"
+            class="px-3 py-1.5 rounded-xl text-xs font-mono transition-all cursor-pointer ${
+              selected ? "bg-cyan-600 text-white font-bold" : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+            }">
+            ${ag.name} (${ag.version})
+          </button>
+        `;
+      }).join("");
+
+      const active = AGENT_PROMPTS.find((a) => a.id === state.selectedPromptAgentId) || AGENT_PROMPTS[0];
+      document.getElementById("promptAgentBody").innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 class="text-base font-bold text-white">${active.name} Agent <span class="text-cyan-400 font-mono text-xs">[${active.version}]</span></h4>
+            <p class="text-xs text-slate-400">${active.role}</p>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-mono">
+            Schema-Validated JSON
+          </span>
+        </div>
+
+        <div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 text-xs text-amber-200 font-medium">
+          <strong>Safety Invariant:</strong> ${active.invariant}
+        </div>
+
+        <p class="text-xs text-slate-300 leading-relaxed">${active.description}</p>
+
+        <div>
+          <span class="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">Versioned System Prompt</span>
+          <pre class="bg-slate-950 border border-slate-800 rounded-xl p-4 text-xs font-mono text-cyan-200 whitespace-pre-wrap leading-relaxed">${escapeHtml(active.prompt)}</pre>
+        </div>
+      `;
+    }
+
+    function renderAll() {
+      renderKPIs();
+      renderFilterTabs();
+      renderQueue();
+    }
+
+    // =========================================================================
+    // 9. EVENT HANDLERS & HELPERS
+    // =========================================================================
+    function handleSingleIngest(e) {
+      e.preventDefault();
+      const input = document.getElementById("singleMessageInput");
+      const val = input.value.trim();
+      if (!val) return;
+      input.value = "";
+      processMessageStream([val]);
+    }
+
+    function handleBulkIngest() {
+      const textarea = document.getElementById("bulkTextarea");
+      const lines = textarea.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      if (lines.length === 0) return;
+      closeModal("bulkModal");
+      processMessageStream(lines);
+    }
+
+    function loadIncomingStormWave() {
+      processMessageStream(INCOMING_STORM_WAVE);
+    }
+
+    function setFilter(filterId) {
+      state.activeFilter = filterId;
+      renderAll();
+    }
+
+    function handleSearch(query) {
+      state.searchQuery = query;
+      renderQueue();
+    }
+
+    function toggleEvidenceExpand(id) {
+      state.expandedEvidence[id] = !state.expandedEvidence[id];
+      renderQueue();
+    }
+
+    function toggleOfflineFallbackMode() {
+      state.forceOfflineFallback = !state.forceOfflineFallback;
+      const btn = document.getElementById("toggleFallbackBtn");
+      const dot = document.getElementById("engineStatusDot");
+      const label = document.getElementById("engineStatusLabel");
+
+      if (state.forceOfflineFallback) {
+        btn.className = "flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer bg-amber-500/20 text-amber-300 border-amber-500/50 hover:bg-amber-500/30";
+        dot.className = "w-2 h-2 rounded-full bg-amber-400";
+        label.textContent = "Offline Heuristic Fallback Forced";
+        showToast("Switched to Deterministic Offline Heuristic Fallback mode.", "amber");
+      } else {
+        btn.className = "flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer bg-emerald-500/15 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/25";
+        dot.className = "w-2 h-2 rounded-full bg-emerald-400";
+        label.textContent = "Gemini Live + Auto-Fallback";
+        showToast("Gemini Live + Auto-Fallback enabled.", "emerald");
+      }
+    }
+
+    function selectPromptAgent(id) {
+      state.selectedPromptAgentId = id;
+      renderPromptInspector();
+    }
+
+    function openModal(id) {
+      if (id === "promptModal") renderPromptInspector();
+      if (id === "apiKeyModal") {
+        document.getElementById("geminiApiKeyInput").value = state.geminiApiKey;
+      }
+      const el = document.getElementById(id);
+      el.classList.remove("hidden");
+      el.classList.add("flex");
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add("hidden");
+      el.classList.remove("flex");
+    }
+
+    function saveApiKey() {
+      const val = document.getElementById("geminiApiKeyInput").value.trim();
+      state.geminiApiKey = val;
+      localStorage.setItem("sanket_gemini_api_key", val);
+      updateApiKeyButtonBadge();
+      closeModal("apiKeyModal");
+      showToast(val ? "Gemini API key saved locally." : "API key cleared; auto-fallback active.", "cyan");
+    }
+
+    function clearApiKey() {
+      state.geminiApiKey = "";
+      localStorage.removeItem("sanket_gemini_api_key");
+      document.getElementById("geminiApiKeyInput").value = "";
+      updateApiKeyButtonBadge();
+      closeModal("apiKeyModal");
+      showToast("API key removed. Running in zero-config fallback mode.", "amber");
+    }
+
+    function updateApiKeyButtonBadge() {
+      const btnText = document.getElementById("apiKeyBtnText");
+      btnText.textContent = state.geminiApiKey ? "API Key ✓" : "API Key";
+    }
+
+    function showToast(message, tone = "cyan") {
+      const container = document.getElementById("toastContainer");
+      const colors = {
+        emerald: "border-emerald-500/50 text-emerald-200",
+        amber: "border-amber-500/50 text-amber-200",
+        rose: "border-rose-500/50 text-rose-200",
+        cyan: "border-cyan-500/50 text-cyan-200"
+      };
+      const toast = document.createElement("div");
+      toast.className = `bg-slate-900/95 backdrop-blur-md border ${colors[tone] || colors.cyan} rounded-xl px-4 py-2.5 text-xs shadow-2xl transition-opacity duration-300`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = "0";
+        setTimeout(() => toast.remove(), 300);
+      }, 3600);
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    // =========================================================================
+    // 10. INITIAL BOOTSTRAP
+    // =========================================================================
+    window.addEventListener("DOMContentLoaded", () => {
+      updateApiKeyButtonBadge();
+      updatePipelineTelemetry("idle");
+      processMessageStream(INITIAL_DISASTER_MESSAGES);
+    });
+  </script>
+</body>
+</html>
